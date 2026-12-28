@@ -1,0 +1,17 @@
+Validation: 1800 valid orders, 0 errors, 5 warnings.
+  warning: VEH-013 (North Hub Mini Truck) is in Maintenance and is excluded from assignment.
+  warning: VEH-014 (South Hub Bike) is in Maintenance and is excluded from assignment.
+  warning: VEH-032 (East Hub Van) is in Maintenance and is excluded from assignment.
+  warning: VEH-041 (West Hub Bike) is in Maintenance and is excluded from assignment.
+  warning: VEH-049 (West Hub Van) is in Maintenance and is excluded from assignment.
+=== LogiSmart India: Smart Delivery Route and Resource Optimization ===
+Orders: 1800 | Valid: see validation report
+Baseline distance: 77598.98 km
+Baseline cost (planned distance x required-type rate): Rs 789636.39
+Baseline average delay: 8.76 min | Baseline on-time rate: 67.9%
+Optimized trips: 527 | Orders allocated: 1800 (100.0%)
+Optimized distance: 45469.87 km (saving 41.40%)
+Optimized cost: Rs 448623.06 (saving 43.19%)
+Optimized total trip time: 114506 min | Mean trip utilisation: 91.8%
+Context - single-drop matrix baseline (hub->zone->hub per order): 103670.46 km, Rs 1054447.19
+Wrote outputs/optimized_trips.csv and outputs/order_allocation.csv

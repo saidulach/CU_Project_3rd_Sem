@@ -1,0 +1,21 @@
+PASS  TC-01 Dijkstra Hub->B = 20
+PASS  TC-01 Dijkstra Hub->A = 10
+PASS  TC-01 Dijkstra A->B via direct edge = 12
+PASS  TC-02 Nearest neighbour visits A before B
+PASS  TC-02 Route distance Hub-A-B-Hub = 42
+PASS  TC-03 Two compatible orders share one trip
+PASS  TC-03 Both orders allocated
+PASS  TC-04 Capacity respected: overweight pair split into 2 trips
+PASS  TC-04 No trip exceeds capacity
+PASS  TC-05 Priority orders share trip, High processed first
+PASS  TC-06 Validator rejects duplicate, unknown zone and overweight orders
+PASS  TC-07 Unavailable vehicle leaves the order unallocated
+PASS  TC-07 Incomplete plan has no comparable saving
+PASS  TC-08 Over-ceiling single trip is reported unallocated
+PASS  TC-09 Fixed windows stay separate, Flexible joins one of them
+PASS  TC-10 Trip cost = distance x rate
+PASS  TC-11 Trips start a new shift before exceeding the working limit
+PASS  TC-12 Trip longer than a vehicle shift is unallocated
+PASS  TC-13 Rejected hub is excluded from baseline and allocation
+
+Tests: 19 passed, 0 failed.

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LogiSmart India — Smart Delivery Route and Resource Optimization</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 0; background: #f4f6f8; color: #1c2733; }
+  header { background: #0f3b5f; color: #fff; padding: 20px 28px; }
+  header h1 { margin: 0 0 6px; font-size: 24px; }
+  header p { margin: 0; opacity: .85; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .card h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; color: #5a6b7c; letter-spacing: .04em; }
+  .card .big { font-size: 26px; font-weight: 700; }
+  .card .sub { color: #5a6b7c; font-size: 13px; }
+  .green { color: #1a7a3a; }
+  section { background: #fff; border-radius: 10px; padding: 18px; margin-top: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  h2 { margin-top: 0; font-size: 18px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+  .bar-label { width: 180px; font-size: 14px; }
+  .bar-track { flex: 1; background: #e8edf1; border-radius: 6px; overflow: hidden; height: 22px; }
+  .bar { height: 22px; background: #0f3b5f; }
+  .bar.opt { background: #1a7a3a; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #e8edf1; }
+  th { color: #5a6b7c; }
+  select, button { padding: 8px 12px; font-size: 14px; border-radius: 6px; border: 1px solid #c8d2dc; }
+  button { background: #0f3b5f; color: #fff; cursor: pointer; }
+  .note { font-size: 13px; color: #5a6b7c; }
+  code { background: #eef2f5; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LogiSmart India</h1>
+  <p>Smart Delivery Route and Resource Optimization System — Minor Project MSDS-MINOR-OPT-001</p>
+</header>
+<main>
+  <div class="cards" id="kpiCards"></div>
+  <section id="issues" hidden>
+    <h2>Orders requiring attention</h2>
+    <ul id="issueList"></ul>
+  </section>
+
+  <section>
+    <h2>Baseline vs Optimized</h2>
+    <div id="comparison"></div>
+    <p class="note">Baseline distance and cost use validated orders and the supplied <code>Existing_Planned_Distance_Km</code> column
+    (cost = planned distance &times; required-vehicle rate). Optimized distance is the sum of trip route distances
+    (hub &rarr; zones in nearest-neighbour order &rarr; hub, using Dijkstra shortest paths on the zone graph).
+    The sources differ, and the optimized figure <em>includes</em> the return leg to the hub while the supplied
+    baseline does not, so this is not a like-for-like comparison. Delay / on-time is reported for the baseline only: no departure-time data is supplied,
+    so no optimized on-time rate is invented.</p>
+  </section>
+
+  <section>
+    <h2>Baseline segments</h2>
+    <div id="segments"></div>
+  </section>
+
+  <section>
+    <h2>Optimized trips</h2>
+    <p>
+      <label>Hub:
+        <select id="hubFilter">
+          <option>All</option><option>North Hub</option><option>South Hub</option>
+          <option>East Hub</option><option>West Hub</option>
+        </select>
+      </label>
+      <button onclick="loadTrips()">Show trips</button>
+      <span class="note" id="tripCount"></span>
+    </p>
+    <table>
+      <thead><tr><th>Trip</th><th>Hub</th><th>Vehicle</th><th>Shift</th><th>Window</th><th>Orders</th><th>Load</th><th>Util.</th><th>Route</th><th>Dist (km)</th><th>Time (min)</th><th>Cost (Rs)</th></tr></thead>
+      <tbody id="tripRows"></tbody>
+    </table>
+    <p class="note">Full plan (all trips and every order's trip) is in <code>outputs/optimized_trips.csv</code> and
+    <code>outputs/order_allocation.csv</code> after a CLI run.</p>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <ol>
+      <li><b>Validate:</b> duplicate IDs, unknown hubs/zones, non-positive weights/distances and orders heavier than their vehicle class are rejected with a reason, never silently dropped.</li>
+      <li><b>Prioritise:</b> orders are taken from a priority queue — High first, then earliest delivery window.</li>
+      <li><b>Allocate:</b> each order joins the open trip (same hub, same vehicle type, compatible window) that adds the least extra route distance, if capacity and the 300-minute trip ceiling allow; otherwise a new trip opens.</li>
+      <li><b>Route:</b> zones in a trip are visited nearest-neighbour first, with Dijkstra shortest paths, returning to the hub.</li>
+      <li><b>Assign:</b> trips are given to the least-loaded available vehicle at their hub. A new shift starts before a trip would exceed that vehicle's working limit.</li>
+    </ol>
+  </section>
+</main>
+<script>
+async function loadAll() {
+  const k = await (await fetch('/api/kpis')).json();
+  const v = await (await fetch('/api/validation')).json();
+  const b = await (await fetch('/api/baseline')).json();
+  const money = n => 'Rs ' + Number(n).toLocaleString('en-IN', {maximumFractionDigits: 0});
+  document.getElementById('kpiCards').innerHTML = [
+    ['Orders', k.totalOrders, 'validated: ' + v.validOrders + ', errors: ' + v.errors],
+    ['Baseline distance', Number(k.baselineDistanceKm).toLocaleString() + ' km', money(k.baselineCostInr)],
+    ['Baseline on-time', k.baselineOnTimeRate + '%', 'avg delay ' + k.baselineAvgDelayMin + ' min'],
+    ['Assigned-trip distance', Number(k.optimizedDistanceKm).toLocaleString() + ' km', k.comparisonComplete ? '<span class="green">saving ' + k.distanceSavingPct + '%</span>' : 'incomplete plan'],
+    ['Assigned-trip cost', money(k.optimizedCostInr), k.comparisonComplete ? '<span class="green">saving ' + k.costSavingPct + '%</span>' : 'incomplete plan'],
+    ['Trips / allocated', k.trips + ' trips', k.ordersAllocated + ' orders (' + k.allocationRate + '%)'],
+    ['Mean trip utilisation', k.meanUtilisation + '%', 'load / vehicle capacity per trip'],
+    ['Fleet', b.vehiclesAvailable + ' / ' + b.vehiclesTotal + ' available', (b.vehiclesTotal - b.vehiclesAvailable) + ' unavailable, excluded'],
+  ].map(c => `<div class="card"><h3>${c[0]}</h3><div class="big">${c[1]}</div><div class="sub">${c[2]}</div></div>`).join('');
+  const issues = [...v.errorDetails, ...v.unallocatedDetails];
+  document.getElementById('issues').hidden = issues.length === 0;
+  const issueList = document.getElementById('issueList');
+  issueList.replaceChildren(...issues.map(message => {
+    const item = document.createElement('li');
+    item.textContent = message;
+    return item;
+  }));
+  const max = Math.max(k.baselineDistanceKm, k.optimizedDistanceKm);
+  document.getElementById('comparison').innerHTML = !k.comparisonComplete
+    ? 'Savings are unavailable because not all valid orders have an assigned vehicle.'
+    : `
+    <div class="bar-row"><div class="bar-label">Baseline distance</div><div class="bar-track"><div class="bar" style="width:${k.baselineDistanceKm/max*100}%"></div></div><div>${Number(k.baselineDistanceKm).toLocaleString()} km</div></div>
+    <div class="bar-row"><div class="bar-label">Optimized distance</div><div class="bar-track"><div class="bar opt" style="width:${k.optimizedDistanceKm/max*100}%"></div></div><div>${Number(k.optimizedDistanceKm).toLocaleString()} km</div></div>
+    <div class="bar-row"><div class="bar-label">Baseline cost</div><div class="bar-track"><div class="bar" style="width:100%"></div></div><div>${money(k.baselineCostInr)}</div></div>
+    <div class="bar-row"><div class="bar-label">Optimized cost</div><div class="bar-track"><div class="bar opt" style="width:${k.optimizedCostInr/k.baselineCostInr*100}%"></div></div><div>${money(k.optimizedCostInr)}</div></div>`;
+  const seg = (title, rows) => `<h3>${title}</h3><table><tr><th>Segment</th><th>Orders</th><th>On-time</th><th>Avg delay (min)</th></tr>`
+    + rows.map(r => `<tr><td>${r.name}</td><td>${r.orders}</td><td>${r.onTimePct}%</td><td>${r.avgDelay}</td></tr>`).join('') + '</table>';
+  document.getElementById('segments').innerHTML = seg('By origin hub', b.byHub) + seg('By priority', b.byPriority);
+  loadTrips();
+}
+async function loadTrips() {
+  const hub = document.getElementById('hubFilter').value;
+  const d = await (await fetch('/api/trips?hub=' + encodeURIComponent(hub) + '&limit=100')).json();
+  document.getElementById('tripCount').textContent = `Showing ${d.count} of ${d.total} trips (filter: ${hub}).`;
+  document.getElementById('tripRows').innerHTML = d.trips.map(t =>
+    `<tr><td>${t.id}</td><td>${t.hub}</td><td>${t.vehicle} (${t.vehicleType})</td><td>${t.shift}</td><td>${t.window}</td><td>${t.orders}</td><td>${t.loadKg} kg</td><td>${t.utilisation}%</td><td>${t.route}</td><td>${t.distanceKm}</td><td>${t.timeMin}</td><td>${t.costInr}</td></tr>`).join('');
+}
+loadAll();
+</script>
+</body>
+</html>
